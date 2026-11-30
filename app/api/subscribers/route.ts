@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { connectDB } from "@/lib/db";
 import { SubscriberModel } from "@/lib/models";
 import { subscriberSchema } from "@/lib/validators";
-import { fail, ok, rateLimit, requireAdmin } from "@/lib/api";
+import { clientIp, fail, ok, rateLimit, readJson, requireAdmin } from "@/lib/api";
 
 export async function GET() {
   const session = await requireAdmin();
@@ -13,11 +13,11 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") || "unknown";
-  if (!rateLimit(`sub-${ip}`, 5, 60_000)) return fail("Too many requests", 429);
-  await connectDB();
-  const parsed = subscriberSchema.safeParse(await req.json());
+  const ip = clientIp(req);
+  if (!(await rateLimit(`sub:${ip}`, 5, 10 * 60_000))) return fail("Too many requests", 429);
+  const parsed = subscriberSchema.safeParse((await readJson(req)) ?? null);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message || "Invalid email");
+  await connectDB();
   const email = parsed.data.email.toLowerCase().trim();
   const existing = await SubscriberModel.findOne({ email });
   if (existing) {
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
       existing.unsubscribedAt = undefined;
       await existing.save();
     }
-    return ok({ already: true });
+    return ok({ created: true }); // same response either way: don't reveal who is subscribed
   }
   await SubscriberModel.create({
     email,

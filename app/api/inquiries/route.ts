@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { connectDB } from "@/lib/db";
 import { InquiryModel } from "@/lib/models";
 import { inquirySchema } from "@/lib/validators";
-import { fail, ok, rateLimit, requireAdmin } from "@/lib/api";
+import { clientIp, fail, ok, rateLimit, readJson, requireAdmin } from "@/lib/api";
 
 export async function GET() {
   const session = await requireAdmin();
@@ -13,15 +13,16 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") || "unknown";
-  if (!rateLimit(`inq-${ip}`, 5, 60_000)) return fail("Too many requests", 429);
-  await connectDB();
-  const body = await req.json();
+  const ip = clientIp(req);
+  if (!(await rateLimit(`inq:${ip}`, 5, 10 * 60_000))) return fail("Too many requests", 429);
+  const body = await readJson(req);
+  if (!body) return fail("Invalid JSON body");
   if (body.website) return ok({ received: true }); // honeypot
   const parsed = inquirySchema.safeParse(body);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message || "Invalid payload");
   const { website, ...data } = parsed.data;
   void website;
+  await connectDB();
   const doc = await InquiryModel.create(data);
   return ok({ id: doc._id });
 }

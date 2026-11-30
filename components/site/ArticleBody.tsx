@@ -29,9 +29,13 @@ export function ArticleBody({ html, references }: { html: string; references: Re
       const idx = Number((sup as HTMLElement).dataset.cite || "0") - 1;
       const cite = references[idx];
       if (!cite) return;
-      sup.innerHTML = `<button type="button" class="text-forest font-semibold" aria-label="Citation ${idx + 1}">[${idx + 1}]</button>`;
-      const btn = sup.querySelector("button");
-      if (!btn) return;
+      // Build DOM nodes with textContent (never innerHTML) so reference data can't inject markup.
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "text-forest font-semibold";
+      btn.setAttribute("aria-label", `Citation ${idx + 1}`);
+      btn.textContent = `[${idx + 1}]`;
+      sup.replaceChildren(btn);
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         // toggle a popover
@@ -43,12 +47,26 @@ export function ArticleBody({ html, references }: { html: string; references: Re
         const pop = document.createElement("span");
         pop.className =
           "pf-pop absolute z-30 mt-2 left-0 w-80 max-w-[80vw] p-4 rounded-card bg-paper border border-rule shadow-card-hover text-[13px] leading-relaxed not-italic font-sans text-ink block";
-        pop.innerHTML = `
-          <span class="block text-[11px] uppercase tracking-[0.16em] text-sage mb-1.5">Source ${idx + 1}</span>
-          <span class="block font-medium text-ink mb-1">${cite.title}</span>
-          <span class="block text-ink-2 mb-2">${cite.org}</span>
-          <a href="${cite.url}" target="_blank" rel="noreferrer" class="text-forest underline text-[12px]">Open source ↗</a>
-        `;
+        const line = (cls: string, text: string) => {
+          const el = document.createElement("span");
+          el.className = cls;
+          el.textContent = text;
+          return el;
+        };
+        pop.append(
+          line("block text-[11px] uppercase tracking-[0.16em] text-sage mb-1.5", `Source ${idx + 1}`),
+          line("block font-medium text-ink mb-1", cite.title),
+          line("block text-ink-2 mb-2", cite.org)
+        );
+        if (/^https?:\/\//i.test(cite.url)) {
+          const a = document.createElement("a");
+          a.href = cite.url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.className = "text-forest underline text-[12px]";
+          a.textContent = "Open source ↗";
+          pop.append(a);
+        }
         (sup as HTMLElement).style.position = "relative";
         sup.appendChild(pop);
         const close = (ev: MouseEvent) => {

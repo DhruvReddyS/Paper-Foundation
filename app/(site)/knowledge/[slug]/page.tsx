@@ -8,6 +8,7 @@ import { ReadingProgress } from "@/components/site/ReadingProgress";
 import { ArticleBody } from "@/components/site/ArticleBody";
 import { ArticleCard } from "@/components/site/ArticleCard";
 import { ArticleHero } from "@/components/site/ArticleHero";
+import { isHttpUrl, jsonForScript, sanitizeArticleHtml } from "@/lib/sanitize";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,17 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   }
   if (!doc) notFound();
 
+  // Defence in depth: clean stored HTML and drop non-http(s) reference links at render time too.
+  const safeBody = sanitizeArticleHtml(doc.body);
+  const references = (doc.references || []).map(
+    (r: { title: string; org: string; url: string; note?: string }) => ({
+      title: r.title,
+      org: r.org,
+      note: r.note,
+      url: isHttpUrl(r.url) ? r.url : "",
+    })
+  );
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -75,7 +87,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
       <ReadingProgress />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonForScript(jsonLd) }}
       />
       <article>
         <ArticleHero
@@ -95,17 +107,17 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
           className="container max-w-6xl"
           style={{ padding: "clamp(48px, 8vw, 96px) 0" }}
         >
-          <ArticleBody html={doc.body} references={doc.references || []} />
+          <ArticleBody html={safeBody} references={references} />
         </div>
 
         {/* References */}
-        {doc.references && doc.references.length > 0 && (
+        {references.length > 0 && (
           <section
             className="border-t border-rule"
             style={{ background: "var(--paper-2)", padding: "clamp(60px, 8vw, 100px) 0" }}
           >
             <div className="container max-w-3xl">
-              <div className="j-mono mb-4 text-forest">REFERENCES · {doc.references.length}</div>
+              <div className="j-mono mb-4 text-forest">REFERENCES · {references.length}</div>
               <h2
                 className="font-serif text-forest-deep mb-9"
                 style={{
@@ -117,8 +129,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
                 Where this article&apos;s evidence comes from.
               </h2>
               <ol className="space-y-5 text-[14px]">
-                {doc.references.map(
-                  (r: { title: string; org: string; url: string; note?: string }, i: number) => (
+                {references.map(
+                  (r, i: number) => (
                     <li
                       key={i}
                       className="grid grid-cols-[3rem_1fr] gap-4 border-b border-rule pb-5 last:border-0"
@@ -132,14 +144,16 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
                         {r.note && (
                           <p className="text-ink-2 mt-1.5 italic text-[13px]">{r.note}</p>
                         )}
-                        <a
-                          href={r.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-forest underline text-[13px] mt-2 inline-block break-all"
-                        >
-                          {r.url}
-                        </a>
+                        {r.url && (
+                          <a
+                            href={r.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-forest underline text-[13px] mt-2 inline-block break-all"
+                          >
+                            {r.url}
+                          </a>
+                        )}
                       </div>
                     </li>
                   )

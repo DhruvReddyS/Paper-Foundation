@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { isValidObjectId } from "mongoose";
 import { authOptions } from "@/lib/auth";
 
 export function ok<T>(data: T, init?: ResponseInit) {
@@ -18,16 +19,37 @@ export async function requireAdmin() {
   return session;
 }
 
-// simple in-memory rate limiter (per-process)
-const buckets = new Map<string, { count: number; reset: number }>();
-export function rateLimit(key: string, limit = 5, windowMs = 60_000) {
-  const now = Date.now();
-  const b = buckets.get(key);
-  if (!b || b.reset < now) {
-    buckets.set(key, { count: 1, reset: now + windowMs });
-    return true;
+/** Parse a JSON body without throwing; returns `undefined` on malformed input. */
+export async function readJson<T = Record<string, unknown>>(req: Request): Promise<T | undefined> {
+  try {
+    const body = await req.json();
+    if (body === null || typeof body !== "object" || Array.isArray(body)) return undefined;
+    return body as T;
+  } catch {
+    return undefined;
   }
-  if (b.count >= limit) return false;
-  b.count++;
-  return true;
 }
+
+/** True when `id` is a well-formed MongoDB ObjectId (prevents CastError 500s). */
+export function isValidId(id: string) {
+  return isValidObjectId(id) && /^[a-f0-9]{24}$/i.test(id);
+}
+
+/** Escape user input before using it inside a RegExp / Mongo $regex. */
+export function escapeRegex(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export const CONTENT_STATUSES = ["draft", "published"] as const;
+
+/**
+ * Resolve the status filter for list endpoints. Anonymous visitors only ever
+ * see published content, regardless of the query string.
+ */
+export function statusFilter(requested: string | null, isAdmin: boolean): string | undefined {
+  if (!isAdmin) return "published";
+  if (requested && (CONTENT_STATUSES as readonly string[]).includes(requested)) return requested;
+  return undefined;
+}
+
+export { clientIp, rateLimit } from "@/lib/rate-limit";

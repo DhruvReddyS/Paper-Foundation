@@ -1,13 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+// Only allow same-origin relative paths under /admin to prevent open redirects.
+function safeCallback(raw: string | null): string {
+  if (!raw) return "/admin";
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (url.origin !== window.location.origin) return "/admin";
+    if (!url.pathname.startsWith("/admin") || url.pathname.startsWith("/admin/login")) return "/admin";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/admin";
+  }
+}
+
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
   const search = useSearchParams();
-  const callbackUrl = search.get("callbackUrl") || "/admin";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -19,8 +39,15 @@ export default function LoginPage() {
     setErr(null);
     const res = await signIn("credentials", { redirect: false, email, password });
     setLoading(false);
-    if (res?.error) setErr("Invalid email or password.");
-    else router.push(callbackUrl);
+    if (res?.error) {
+      setErr(
+        res.status === 429 || res.error.includes("Too many")
+          ? "Too many attempts. Please wait a few minutes and try again."
+          : "Invalid email or password."
+      );
+    } else {
+      router.push(safeCallback(search.get("callbackUrl")));
+    }
   };
 
   return (
