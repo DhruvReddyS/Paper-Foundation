@@ -74,6 +74,15 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const classes = cn(base, "group", variants[variant], sizes[size], className);
+  // Files (PDFs etc.) and external URLs use a plain <a>: Next's <Link> would prefetch them
+  // as if they were pages.
+  if (href && (/\.[a-z0-9]{2,5}$/i.test(href) || /^https?:\/\//i.test(href))) {
+    return (
+      <a href={href} className={classes} target="_blank" rel="noopener noreferrer">
+        <Inner variant={variant}>{children}</Inner>
+      </a>
+    );
+  }
   if (href) {
     return (
       <Link href={href} className={classes}>

@@ -2,47 +2,9 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { connectDB } from "@/lib/db";
 import { ResourceModel } from "@/lib/models";
-import { DataTable, type Column } from "@/components/admin/DataTable";
+import { ResourcesTable } from "@/components/admin/ResourcesTable";
 
 export const dynamic = "force-dynamic";
-
-type Row = {
-  _id: string;
-  title: string;
-  type: string;
-  org: string;
-  year?: number;
-  status: "draft" | "published";
-};
-
-const cols: Column<Row>[] = [
-  {
-    key: "title",
-    header: "Title",
-    render: (r) => (
-      <>
-        <p className="text-ink font-medium leading-snug">{r.title}</p>
-        <p className="text-ink-2 text-[12px] mt-0.5 capitalize">
-          {r.type} · {r.org} {r.year ? `· ${r.year}` : ""}
-        </p>
-      </>
-    ),
-  },
-  {
-    key: "status",
-    header: "Status",
-    render: (r) => (
-      <span
-        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] uppercase tracking-[0.12em] ${
-          r.status === "published" ? "bg-forest/10 text-forest" : "bg-amber-50 text-amber-800"
-        }`}
-      >
-        {r.status}
-      </span>
-    ),
-    className: "w-32",
-  },
-];
 
 export default async function AdminResources() {
   await connectDB();
@@ -69,19 +31,7 @@ export default async function AdminResources() {
           <Plus size={14} /> New resource
         </Link>
       </div>
-      <DataTable<Row>
-        rows={rows}
-        columns={cols}
-        searchableKeys={["title", "org", "type"]}
-        bulkEndpoint="/api/resources/bulk"
-        bulkActions={[
-          { label: "Publish", action: "publish" },
-          { label: "Unpublish", action: "unpublish" },
-          { label: "Delete", action: "delete", tone: "danger" },
-        ]}
-        rowHref={(r) => `/admin/resources/${r._id}`}
-        emptyLabel="No resources yet."
-      />
+      <ResourcesTable rows={rows} />
     </div>
   );
 }

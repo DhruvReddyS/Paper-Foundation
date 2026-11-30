@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, X, ArrowRight, RotateCw } from "lucide-react";
 import Link from "next/link";
@@ -10,9 +10,13 @@ type Item = {
   answer: boolean;
   explanation: string;
   source: string;
+  sources?: { org: string; url: string }[];
 };
 
-const items: Item[] = [
+const ROUND_SIZE = 3;
+
+// Fallback set, used until (or if) the quiz bank loads from /api/quiz.
+const fallbackItems: Item[] = [
   {
     statement: "Most pulp used by Indian paper mills comes from natural forests.",
     answer: false,
@@ -36,22 +40,103 @@ const items: Item[] = [
   },
 ];
 
-export function AssumptionsQuiz() {
-  const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<(boolean | null)[]>([null, null, null]);
-  const done = step >= items.length;
-  const score = answers.filter((a, i) => a === items[i].answer).length;
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 
-  const reset = () => {
+/** Draw a round from the bank, mixing true and false statements when the bank allows. */
+function drawRound(bank: Item[]): Item[] {
+  if (bank.length <= ROUND_SIZE) return bank;
+  const trues = shuffle(bank.filter((b) => b.answer));
+  const falses = shuffle(bank.filter((b) => !b.answer));
+  const picked: Item[] = [];
+  if (trues.length) picked.push(trues.shift()!);
+  if (falses.length) picked.push(falses.shift()!);
+  const rest = shuffle([...trues, ...falses]);
+  while (picked.length < ROUND_SIZE && rest.length) picked.push(rest.shift()!);
+  return shuffle(picked);
+}
+
+type ApiQuizItem = {
+  statement: string;
+  answer: boolean;
+  explanation: string;
+  sources?: { org: string; url: string }[];
+};
+
+export function AssumptionsQuiz() {
+  const [bank, setBank] = useState<Item[]>(fallbackItems);
+  const [items, setItems] = useState<Item[]>(fallbackItems);
+  const [step, setStep] = useState(0);
+  const [answers, setAnswers] = useState<(boolean | null)[]>(() => fallbackItems.map(() => null));
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const started = useRef(false);
+  // Locks input between an answer and the next statement. A ref (not state) so that
+  // clicks landing on the fading-out previous card, which holds stale props, are ignored too.
+  const locked = useRef(false);
+  const done = step >= items.length;
+  const score = answers.filter((a, i) => a === items[i]?.answer).length;
+
+  const startRound = useCallback((from: Item[]) => {
+    if (timer.current) clearTimeout(timer.current);
+    locked.current = false;
+    const round = drawRound(from);
+    setItems(round);
+    setAnswers(round.map(() => null));
     setStep(0);
-    setAnswers([null, null, null]);
-  };
+  }, []);
+
+  // Load the full quiz bank; keep the fallback if the API is empty or unreachable.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/quiz")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        const docs = (json?.data || []) as ApiQuizItem[];
+        if (cancelled || docs.length < ROUND_SIZE) return;
+        const loaded: Item[] = docs.map((d) => ({
+          statement: d.statement,
+          answer: d.answer,
+          explanation: d.explanation,
+          sources: (d.sources || []).filter((s) => /^https?:\/\//i.test(s.url)),
+          source: (d.sources || []).map((s) => s.org).join(" · "),
+        }));
+        setBank(loaded);
+        // Only swap the round if the visitor hasn't started answering yet.
+        if (!started.current) startRound(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [startRound]);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const reset = () => startRound(bank);
 
   const onAnswer = (val: boolean) => {
-    const copy = [...answers];
-    copy[step] = val;
-    setAnswers(copy);
-    setTimeout(() => setStep((s) => s + 1), 1600);
+    // Ignore repeat clicks while the explanation is showing (prevented skipping questions).
+    if (locked.current || done || answers[step] !== null) return;
+    locked.current = true;
+    started.current = true;
+    const at = step;
+    setAnswers((prev) => {
+      const copy = [...prev];
+      copy[at] = val;
+      return copy;
+    });
+    timer.current = setTimeout(() => {
+      setStep((s) => s + 1);
+      locked.current = false;
+    }, 1600);
   };
 
   const current = !done ? items[step] : null;
@@ -70,7 +155,7 @@ export function AssumptionsQuiz() {
             </h2>
           </div>
           <p className="text-[14px] text-ink-2 max-w-sm">
-            Three statements. Mark each true or false. We'll show you what the research says —
+            {items.length === 3 ? "Three" : items.length} statements. Mark each true or false. We'll show you what the research says —
             with sources.
           </p>
         </div>
@@ -154,7 +239,22 @@ export function AssumptionsQuiz() {
                         {current!.explanation}
                       </p>
                       <p className="mt-auto pt-6 text-[12px] uppercase tracking-[0.18em] text-ink-2">
-                        Source · {current!.source}
+                        Source ·{" "}
+                        {current!.sources && current!.sources.length > 0
+                          ? current!.sources.map((s, i) => (
+                              <span key={s.url}>
+                                {i > 0 && " · "}
+                                <a
+                                  href={s.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="underline underline-offset-2 hover:text-forest"
+                                >
+                                  {s.org}
+                                </a>
+                              </span>
+                            ))
+                          : current!.source}
                       </p>
                     </>
                   )}

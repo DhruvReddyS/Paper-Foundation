@@ -8,7 +8,7 @@ import { ReadingProgress } from "@/components/site/ReadingProgress";
 import { ArticleBody } from "@/components/site/ArticleBody";
 import { ArticleCard } from "@/components/site/ArticleCard";
 import { ArticleHero } from "@/components/site/ArticleHero";
-import { isHttpUrl, jsonForScript, sanitizeArticleHtml } from "@/lib/sanitize";
+import { isHttpUrl, jsonForScript, prepareArticleHtml, sanitizeArticleHtml } from "@/lib/sanitize";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +61,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   if (!doc) notFound();
 
   // Defence in depth: clean stored HTML and drop non-http(s) reference links at render time too.
-  const safeBody = sanitizeArticleHtml(doc.body);
+  const { html: safeBody, toc } = prepareArticleHtml(sanitizeArticleHtml(doc.body));
   const references = (doc.references || []).map(
     (r: { title: string; org: string; url: string; note?: string }) => ({
       title: r.title,
@@ -105,9 +105,9 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
         {/* Reading body with sticky TOC + margin notes */}
         <div
           className="container max-w-6xl"
-          style={{ padding: "clamp(48px, 8vw, 96px) 0" }}
+          style={{ paddingTop: "clamp(48px, 8vw, 96px)", paddingBottom: "clamp(48px, 8vw, 96px)" }}
         >
-          <ArticleBody html={safeBody} references={references} />
+          <ArticleBody html={safeBody} references={references} toc={toc} />
         </div>
 
         {/* References */}

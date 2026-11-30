@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import Link from "next/link";
-import { Share2, ArrowRight, X } from "lucide-react";
+import { Share2, ArrowRight, X, Check } from "lucide-react";
 import { categoryLabel } from "@/lib/utils";
 
 type Myth = {
@@ -162,6 +162,7 @@ function MythScene({
   flip: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const dark = tone.ink === "light";
   const reduce = useReducedMotion();
 
@@ -172,6 +173,8 @@ function MythScene({
         await navigator.share({ title: "Myth vs Fact", text: m.myth, url });
       } else {
         await navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
       }
     } catch {}
   };
@@ -372,7 +375,15 @@ function MythScene({
               style={{ color: dark ? "var(--paper)" : "var(--ink)" }}
               aria-label="Share this myth"
             >
-              <Share2 size={14} /> Share
+              {copied ? (
+                <>
+                  <Check size={14} /> Link copied
+                </>
+              ) : (
+                <>
+                  <Share2 size={14} /> Share
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -399,21 +410,22 @@ function MythSigil({
 }) {
   const dark = tone.ink === "light";
   const stroke = dark ? "rgba(250,248,245,0.45)" : "rgba(45,95,62,0.4)";
+  // Unique per card: a shared id made every card's glow use the first card's colour.
+  const glowId = `ms-glow-${useId().replace(/:/g, "")}`;
   return (
     <svg
       viewBox="0 0 400 400"
       width="100%"
-      height="auto"
-      style={{ maxWidth: 400, display: "block", margin: "0 auto" }}
+      style={{ maxWidth: 400, height: "auto", display: "block", margin: "0 auto" }}
       aria-hidden="true"
     >
       <defs>
-        <radialGradient id="ms-glow" cx="0.5" cy="0.5" r="0.5">
+        <radialGradient id={glowId} cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stopColor={tone.accent} stopOpacity="0.4" />
           <stop offset="1" stopColor={tone.accent} stopOpacity="0" />
         </radialGradient>
       </defs>
-      <circle cx="200" cy="200" r="170" fill="url(#ms-glow)" />
+      <circle cx="200" cy="200" r="170" fill={`url(#${glowId})`} />
       <g
         style={{
           transformOrigin: "200px 200px",

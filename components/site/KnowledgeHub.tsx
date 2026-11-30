@@ -82,10 +82,17 @@ export function KnowledgeHub({ articles }: { articles: Article[] }) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search the editorial library…"
+              aria-label="Search articles"
               className="w-full h-10 pl-9 pr-3 rounded-[8px] border border-rule bg-paper text-[14px] focus:border-forest outline-none transition-colors"
             />
           </div>
-          <div className="flex gap-2 overflow-x-auto -mx-1 px-1 flex-1">
+          <div
+            className="flex gap-2 overflow-x-auto -mx-1 px-1 pr-6 flex-1 min-w-0"
+            style={{
+              maskImage: "linear-gradient(to right, black calc(100% - 28px), transparent)",
+              WebkitMaskImage: "linear-gradient(to right, black calc(100% - 28px), transparent)",
+            }}
+          >
             {categories.map((c) => (
               <button
                 key={c.key}

@@ -93,7 +93,7 @@ export default function StoriesPage() {
   return (
     <div className="relative" style={{ background: "var(--paper)" }}>
       <section
-        className="relative"
+        className="relative overflow-hidden"
         style={{ padding: "clamp(100px, 12vw, 140px) 0 56px" }}
       >
         <div className="j-grain" style={{ opacity: 0.35 }} />

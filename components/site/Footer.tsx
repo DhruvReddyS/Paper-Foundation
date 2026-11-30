@@ -110,12 +110,23 @@ export function Footer() {
               <ul className="space-y-2.5 text-[14px]">
                 {c.links.map((l) => (
                   <li key={l.href}>
-                    <Link
-                      href={l.href}
-                      className="opacity-90 hover:opacity-100 hover:text-copper transition-colors"
-                    >
-                      {l.label}
-                    </Link>
+                    {l.href.endsWith(".pdf") ? (
+                      <a
+                        href={l.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="opacity-90 hover:opacity-100 hover:text-copper transition-colors"
+                      >
+                        {l.label}
+                      </a>
+                    ) : (
+                      <Link
+                        href={l.href}
+                        className="opacity-90 hover:opacity-100 hover:text-copper transition-colors"
+                      >
+                        {l.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
